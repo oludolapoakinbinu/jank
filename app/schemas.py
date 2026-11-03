@@ -38,9 +38,23 @@ class LikeCreate(BaseModel):
     username: str = Field(pattern=r"^[A-Za-z0-9_]{1,32}$")
 
 
+class CommentCreate(BaseModel):
+    username: str = Field(pattern=r"^[A-Za-z0-9_]{1,32}$")
+    body: str = Field(min_length=1, max_length=280)
+
+
+class CommentOut(BaseModel):
+    id: int
+    post_id: int
+    author: str
+    body: str
+    created_at: datetime
+
+
 class PostOut(BaseModel):
     id: int
     author: str
     body: str
     like_count: int
+    comment_count: int
     created_at: datetime

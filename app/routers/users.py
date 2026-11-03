@@ -4,7 +4,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import Follow, Like, Post, User
+from app.models import Comment, Follow, Like, Post, User
 from app.schemas import FollowCreate, PostOut, ProfileUpdate, UserCreate, UserOut
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -23,11 +23,13 @@ def get_user(db: Session, username: str) -> User:
 
 def serialize_post(db: Session, post: Post) -> PostOut:
     like_count = db.scalar(select(func.count()).select_from(Like).where(Like.post_id == post.id)) or 0
+    comment_count = db.scalar(select(func.count()).select_from(Comment).where(Comment.post_id == post.id)) or 0
     return PostOut(
         id=post.id,
         author=post.author.username,
         body=post.body,
         like_count=like_count,
+        comment_count=comment_count,
         created_at=post.created_at,
     )
 
