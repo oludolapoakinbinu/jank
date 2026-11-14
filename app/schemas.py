@@ -58,3 +58,8 @@ class PostOut(BaseModel):
     like_count: int
     comment_count: int
     created_at: datetime
+
+
+class SearchOut(BaseModel):
+    users: list[UserOut]
+    posts: list[PostOut]

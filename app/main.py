@@ -3,7 +3,7 @@ from sqlalchemy import inspect, text
 
 from app.database import engine
 from app.models import User
-from app.routers import posts, users
+from app.routers import posts, search, users
 
 User.metadata.create_all(bind=engine)
 
@@ -17,3 +17,4 @@ with engine.begin() as connection:
 app = FastAPI()
 app.include_router(users.router)
 app.include_router(posts.router)
+app.include_router(search.router)
