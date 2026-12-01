@@ -4,8 +4,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import Comment, Follow, Like, Post, User
-from app.schemas import FollowCreate, PostOut, ProfileUpdate, UserCreate, UserOut
+from app.models import Comment, Follow, Like, Post, Repost, User
+from app.schemas import FeedItem, FollowCreate, PostOut, ProfileUpdate, UserCreate, UserOut
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -24,12 +24,14 @@ def get_user(db: Session, username: str) -> User:
 def serialize_post(db: Session, post: Post) -> PostOut:
     like_count = db.scalar(select(func.count()).select_from(Like).where(Like.post_id == post.id)) or 0
     comment_count = db.scalar(select(func.count()).select_from(Comment).where(Comment.post_id == post.id)) or 0
+    repost_count = db.scalar(select(func.count()).select_from(Repost).where(Repost.post_id == post.id)) or 0
     return PostOut(
         id=post.id,
         author=post.author.username,
         body=post.body,
         like_count=like_count,
         comment_count=comment_count,
+        repost_count=repost_count,
         created_at=post.created_at,
     )
 
@@ -100,14 +102,39 @@ def unfollow_user(follower: str, following: str, db: Session = Depends(get_db)):
     db.commit()
 
 
-@router.get("/{username}/feed", response_model=list[PostOut])
+@router.get("/{username}/feed", response_model=list[FeedItem])
 def read_feed(username: str, db: Session = Depends(get_db)):
     user = get_user(db, username)
     following_ids = list(
         db.scalars(select(Follow.following_id).where(Follow.follower_id == user.id)).all()
     )
-    author_ids = following_ids + [user.id]
-    posts = db.scalars(
-        select(Post).where(Post.author_id.in_(author_ids)).order_by(Post.created_at.desc())
+    circle_ids = following_ids + [user.id]
+    authored = db.scalars(select(Post).where(Post.author_id.in_(circle_ids))).all()
+    repost_rows = db.execute(
+        select(Repost, User.username)
+        .join(User, User.id == Repost.user_id)
+        .where(Repost.user_id.in_(circle_ids))
+        .order_by(Repost.created_at.asc(), Repost.id.asc())
     ).all()
-    return [serialize_post(db, post) for post in posts]
+    posts = {post.id: post for post in authored}
+    reposted_by: dict[int, list[str]] = {}
+    latest_repost = {}
+    for repost, name in repost_rows:
+        posts[repost.post_id] = repost.post
+        reposted_by.setdefault(repost.post_id, []).append(name)
+        latest_repost[repost.post_id] = repost.created_at
+    circle = set(circle_ids)
+
+    def activity(post: Post):
+        times = []
+        if post.author_id in circle:
+            times.append(post.created_at)
+        if post.id in latest_repost:
+            times.append(latest_repost[post.id])
+        return max(times)
+
+    ordered = sorted(posts.values(), key=lambda post: (activity(post), post.id), reverse=True)
+    items = []
+    for post in ordered:
+        items.append(FeedItem(**serialize_post(db, post).model_dump(), reposted_by=reposted_by.get(post.id, [])))
+    return items

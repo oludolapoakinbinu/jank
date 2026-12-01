@@ -38,6 +38,10 @@ class LikeCreate(BaseModel):
     username: str = Field(pattern=r"^[A-Za-z0-9_]{1,32}$")
 
 
+class RepostCreate(BaseModel):
+    username: str = Field(pattern=r"^[A-Za-z0-9_]{1,32}$")
+
+
 class CommentCreate(BaseModel):
     username: str = Field(pattern=r"^[A-Za-z0-9_]{1,32}$")
     body: str = Field(min_length=1, max_length=280)
@@ -57,7 +61,12 @@ class PostOut(BaseModel):
     body: str
     like_count: int
     comment_count: int
+    repost_count: int
     created_at: datetime
+
+
+class FeedItem(PostOut):
+    reposted_by: list[str]
 
 
 class SearchOut(BaseModel):

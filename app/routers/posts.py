@@ -4,9 +4,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import Comment, Like, Post
+from app.models import Comment, Like, Post, Repost
 from app.routers.users import get_user, serialize_post
-from app.schemas import CommentCreate, CommentOut, LikeCreate, PostCreate, PostOut
+from app.schemas import CommentCreate, CommentOut, LikeCreate, PostCreate, PostOut, RepostCreate
 
 router = APIRouter(prefix="/posts", tags=["posts"])
 
@@ -74,6 +74,31 @@ def delete_comment(post_id: int, comment_id: int, username: str, db: Session = D
     if comment.author_id != user.id:
         raise HTTPException(status_code=403, detail="cannot delete this comment")
     db.delete(comment)
+    db.commit()
+
+
+@router.post("/{post_id}/reposts", status_code=201)
+def repost_post(post_id: int, payload: RepostCreate, db: Session = Depends(get_db)):
+    user = get_user(db, payload.username)
+    post = get_post(db, post_id)
+    if post.author_id == user.id:
+        raise HTTPException(status_code=400, detail="cannot repost your own post")
+    db.add(Repost(user_id=user.id, post_id=post.id))
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="already reposted")
+    return {"post_id": post.id, "username": user.username}
+
+
+@router.delete("/{post_id}/reposts", status_code=204)
+def unrepost_post(post_id: int, username: str, db: Session = Depends(get_db)):
+    user = get_user(db, username)
+    repost = db.scalar(select(Repost).where(Repost.user_id == user.id, Repost.post_id == post_id))
+    if repost is None:
+        raise HTTPException(status_code=404, detail="repost not found")
+    db.delete(repost)
     db.commit()
 
 
